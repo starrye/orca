@@ -47,6 +47,21 @@ export function readApprovalReport(row: {
   return own ? approval : null
 }
 
+/** Whether a closed approval report should be stored read/delivered or wake the coordinator. */
+export function approvalCloseDisposition(
+  id: string,
+  payload: string | null,
+  type?: string
+): { handled: boolean; wake: boolean } | null {
+  const approval = readApprovalReport({ id, payload })
+  if (!approval || approval.state === 'open') {
+    return null
+  }
+  const wake =
+    approval.outcome?.by === 'terminal-only' && (type === undefined || type === 'escalation')
+  return { handled: approval.outcome?.by === 'coordinator', wake }
+}
+
 // Why a bound: older escalations are long past any worker's wait.
 const RECENT_ESCALATIONS = 200
 

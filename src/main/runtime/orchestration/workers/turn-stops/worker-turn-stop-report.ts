@@ -319,6 +319,8 @@ export function reportWorkerApprovalClosed(
   if (!approval.outcome?.decision && status !== 'pending' && status !== 'dispatched') {
     return
   }
+  const terminalOnly = approval.outcome?.by === 'terminal-only'
+  const selfAnswered = approval.outcome?.by === 'coordinator'
   escalateWorkerFailure(
     db,
     dispatch,
@@ -335,8 +337,10 @@ export function reportWorkerApprovalClosed(
       }),
       payload: { taskId: dispatch.task_id, dispatchId: dispatch.id, handle: closed.from, approval },
       // Only a person at the worker's terminal can answer it now: that needs the coordinator to act.
-      ...(approval.outcome?.by === 'terminal-only' ? {} : { notice: true as const })
+      ...(terminalOnly ? {} : { notice: true as const }),
+      // The coordinator already received the synchronous receipt when it answered itself.
+      ...(selfAnswered ? { handled: true as const } : {})
     },
-    refines ? () => {} : deps.notify
+    !refines && terminalOnly ? deps.notify : () => {}
   )
 }
