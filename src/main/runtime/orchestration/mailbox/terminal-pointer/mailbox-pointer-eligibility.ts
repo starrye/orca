@@ -5,6 +5,7 @@ import '../../db/dispatch-row-writer'
 import '../../db/attempt-outcome-projection'
 import type { MessageRow, MessageType } from '../../db/orchestration-records'
 import type { OrchestrationDb } from '../../db/orchestration-db'
+import { isRideAlongApprovalClose } from '../../workers/approvals/worker-approval-report'
 
 export type OrchestrationMessageWaiter = { typeFilter: string[] | undefined }
 
@@ -66,16 +67,23 @@ function pointerExclusions(input: PointerSelection, excludeIds?: readonly string
   }
 }
 
+/** True when at least one message can start a turn on its own (not only ride-along approval closes). */
+export function hasWakeableOrchestrationMail(
+  messages: readonly Pick<MessageRow, 'id' | 'type' | 'payload'>[]
+): boolean {
+  return messages.some((message) => !isRideAlongApprovalClose(message))
+}
+
 export function selectOrchestrationPointerSequence(input: PointerSelection): number | undefined {
   return hasUnfilteredOrchestrationWaiter(input.waiters)
     ? undefined
-    : input.db.getUndeliveredUnreadSequence(
-        input.mailboxHandle,
-        pointerExclusions(
+    : input.db.getUndeliveredUnreadSequence(input.mailboxHandle, {
+        ...pointerExclusions(
           input,
           input.db.getOutstandingMailboxDelivery?.(input.mailboxHandle)?.messageIds
-        )
-      )
+        ),
+        excludeRideAlongApprovalCloses: true
+      })
 }
 
 export function selectOrchestrationPointerMessageIds(
@@ -92,6 +100,7 @@ export function selectOrchestrationPointerMessageIds(
     : input.excludeIds
   return selectUndeliveredUnreadMessageIds(input.db, input.mailboxHandle, {
     ...pointerExclusions(input, excludeIds),
+    excludeRideAlongApprovalCloses: true,
     newestFirst: input.newestFirst,
     limit: ORCHESTRATION_DELIVERY_BATCH_LIMIT
   })
@@ -104,12 +113,22 @@ export function selectOrchestrationPointerBatch(
     return { messages: [], heldDeliveryId: undefined }
   }
   const held = input.db.getOutstandingMailboxDelivery?.(input.mailboxHandle)
+  const exclusions = pointerExclusions(input, held?.messageIds)
+  const messages = input.db.getUndeliveredUnreadMessages(input.mailboxHandle, input.types, {
+    ...exclusions,
+    newestFirst: input.newestFirst,
+    limit: ORCHESTRATION_DELIVERY_BATCH_LIMIT
+  })
+  const wakeable =
+    hasWakeableOrchestrationMail(messages) ||
+    (!input.types?.length &&
+      messages.length === ORCHESTRATION_DELIVERY_BATCH_LIMIT &&
+      input.db.getUndeliveredUnreadSequence(input.mailboxHandle, {
+        ...exclusions,
+        excludeRideAlongApprovalCloses: true
+      }) !== undefined)
   return {
-    messages: input.db.getUndeliveredUnreadMessages(input.mailboxHandle, input.types, {
-      ...pointerExclusions(input, held?.messageIds),
-      newestFirst: input.newestFirst,
-      limit: ORCHESTRATION_DELIVERY_BATCH_LIMIT
-    }),
+    messages: wakeable ? messages : [],
     heldDeliveryId: held?.id
   }
 }

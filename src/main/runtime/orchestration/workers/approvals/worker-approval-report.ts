@@ -62,6 +62,19 @@ export function approvalCloseDisposition(
   return { handled: approval.outcome?.by === 'coordinator', wake }
 }
 
+/** An Orca approval-close status notice rides along on another wake and never starts a turn alone. */
+export function isRideAlongApprovalClose(row: {
+  id: string
+  type: string
+  payload: string | null
+}): boolean {
+  return (
+    row.type === 'status' &&
+    row.id.startsWith('msg_stop_') &&
+    approvalCloseDisposition(row.id, row.payload, row.type)?.wake === false
+  )
+}
+
 // Why a bound: older escalations are long past any worker's wait.
 const RECENT_ESCALATIONS = 200
 

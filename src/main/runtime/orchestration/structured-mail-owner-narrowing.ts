@@ -2,7 +2,10 @@
 
 import type { MessageRow } from './db/orchestration-records'
 import type { OrchestrationDb } from './db/orchestration-db'
-import { selectOrchestrationPointerBatch } from './mailbox/terminal-pointer/mailbox-pointer-eligibility'
+import {
+  hasWakeableOrchestrationMail,
+  selectOrchestrationPointerBatch
+} from './mailbox/terminal-pointer/mailbox-pointer-eligibility'
 import type { StructuredMailboxPointerHost } from './mailbox/structured-pointer/structured-mailbox-pointer-host-contract'
 import type { QueuedMessageOwed } from '../../native-chat/agent-session-journal/queued-messages/queued-message-consume-error'
 
@@ -38,9 +41,10 @@ export function selectOwnedMail(
     if (narrowed.ended.length > 0) {
       selection.db.markAsDelivered(narrowed.ended, selection.mailboxHandle)
     }
+    const wakeable = hasWakeableOrchestrationMail(narrowed.messages) ? narrowed.messages : []
     // Retired mail is progress: look past it; anything else waits for its own edge.
-    if (narrowed.ended.length === 0 || narrowed.messages.length > 0) {
-      return narrowed.messages
+    if (narrowed.ended.length === 0 || wakeable.length > 0) {
+      return wakeable
     }
   }
 }

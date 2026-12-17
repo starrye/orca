@@ -6,9 +6,19 @@ export type UndeliveredInboxOptions = {
   excludeTypes?: readonly string[]
   excludeIds?: readonly string[]
   excludeRunOwnedDirect?: boolean
+  excludeRideAlongApprovalCloses?: boolean
   newestFirst?: boolean
   limit?: number
 }
+
+// Mirrors `isRideAlongApprovalClose`: Orca approval-close status notices never wake a mailbox alone.
+const NON_RIDE_ALONG_APPROVAL_CLOSE_SQL = `NOT (
+  type = 'status'
+  AND id LIKE 'msg\\_stop\\_%' ESCAPE '\\'
+  AND payload LIKE '%"approval":%'
+  AND json_valid(payload)
+  AND json_extract(payload, '$.approval.state') <> 'open'
+)`
 
 export function undeliveredInboxQuery(
   toHandle: string,
@@ -25,7 +35,8 @@ export function undeliveredInboxQuery(
       SELECT 1 FROM structured_mail_sends
       WHERE mailbox_handle = messages.to_handle AND message_id = messages.id
     ))`,
-    ...(options?.excludeRunOwnedDirect ? [`NOT ${runOwnsDirectMessageSql('messages')}`] : [])
+    ...(options?.excludeRunOwnedDirect ? [`NOT ${runOwnsDirectMessageSql('messages')}`] : []),
+    ...(options?.excludeRideAlongApprovalCloses ? [NON_RIDE_ALONG_APPROVAL_CLOSE_SQL] : [])
   ]
   const params: (string | number)[] = [toHandle]
   if (types?.length) {

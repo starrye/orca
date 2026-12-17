@@ -25,6 +25,11 @@ import '../../db/dispatch-row-writer'
 import '../../db/attempt-outcome-projection'
 import { importRemoteOwnedItem } from '../../db/remote-owned/remote-owned-import'
 import { openRemoteRunLink, remoteServerPin } from '../../db/remote-owned/remote-run-links'
+import {
+  selectOrchestrationPointerBatch,
+  selectOrchestrationPointerMessageIds,
+  selectOrchestrationPointerSequence
+} from '../../mailbox/terminal-pointer/mailbox-pointer-eligibility'
 import { STRUCTURED_MAIL_COALESCE_MS } from '../../mailbox/structured-mail/structured-mail-coalesce'
 import { OrchestrationStructuredMailboxPointerDelivery } from '../../mailbox/structured-pointer/structured-mailbox-pointer-delivery'
 import type { StructuredMailboxPointerHost } from '../../mailbox/structured-pointer/structured-mailbox-pointer-host-contract'
@@ -279,6 +284,11 @@ describe('worker approval close coordinator wake suppression', () => {
     await drain(STRUCTURED_MAIL_COALESCE_MS + 1_000)
     expect(chat.deliveredIds()).toEqual([[promptId]])
 
+    // An idle-edge redrive (or restart/journal redrive) with no new mail must still not wake the chat.
+    delivery.deliverForHandle(runMailbox)
+    await drain(STRUCTURED_MAIL_COALESCE_MS + 1_000)
+    expect(chat.deliveredIds()).toEqual([[promptId]])
+
     // Closing row is unread/undelivered in the DB, and UI receipts show it immediately.
     const closedId = approvalReportIdKind(dispatchId, approval.approvalId, 'closed')
     const closedRow = db.getMessageById(closedId)
@@ -311,6 +321,43 @@ describe('worker approval close coordinator wake suppression', () => {
     await drain()
     expect(chat.deliveredIds()).toEqual([[promptId], [closedId, done.id]])
     expect(db.getMessageById(closedId)?.read).toBe(1)
+  })
+
+  it('never starts a terminal pointer wake or slept-agent wake for an unread approval close alone, and carries it with the next real mail', async () => {
+    const approval = openApprovalPayload('apr_person_term_1')
+    const promptId = reportPrompt(approval)
+    db.markAsRead([promptId], { kind: 'terminal', handle: 'term_coord' })
+
+    await answerApproval(approval, 'person')
+    const closedId = approvalReportIdKind(dispatchId, approval.approvalId, 'closed')
+    const selection = {
+      db,
+      mailboxHandle: runMailbox,
+      waiters: undefined,
+      reservedTypes: undefined
+    }
+
+    // Terminal lane redrive / hasDeliverableMail / slept-agent wake see no wakeable mail.
+    expect(selectOrchestrationPointerBatch(selection).messages).toEqual([])
+    expect(selectOrchestrationPointerSequence(selection)).toBeUndefined()
+    expect(selectOrchestrationPointerMessageIds(selection)).toEqual([])
+
+    // Once real mail arrives, the unread approval close rides along with it in sequence order.
+    const done = db.insertMessage({
+      from: WORKER_HANDLE,
+      to: runMailbox,
+      subject: 'Tests passed',
+      body: 'All green.',
+      type: 'worker_done',
+      runId,
+      senderDispatchId: dispatchId
+    })
+    expect(selectOrchestrationPointerBatch(selection).messages.map((m) => m.id)).toEqual([
+      closedId,
+      done.id
+    ])
+    expect(selectOrchestrationPointerSequence(selection)).toBe(done.sequence)
+    expect(selectOrchestrationPointerMessageIds(selection)).toEqual([done.id])
   })
 
   it('still wakes immediately when an approval closes as terminal-only', async () => {
