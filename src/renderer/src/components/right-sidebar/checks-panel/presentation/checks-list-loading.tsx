@@ -1,9 +1,11 @@
 import { cn } from '@/lib/class-names'
 
-const bar = 'shrink-0 rounded bg-muted-foreground/15'
+/** Static skeleton bar and row widths, shared with other list skeletons so their shade stays one. */
+export const SKELETON_BAR_CLASS = 'shrink-0 rounded bg-muted-foreground/15'
+const bar = SKELETON_BAR_CLASS
 // Why: on card surfaces light theme needs a step more contrast; dark keeps the panel shade.
 const cardBar = 'shrink-0 rounded bg-muted-foreground/20 dark:bg-muted-foreground/15'
-const ROW_WIDTHS = ['w-2/5', 'w-1/3', 'w-1/2', 'w-1/4', 'w-3/8']
+export const SKELETON_ROW_WIDTHS = ['w-2/5', 'w-1/3', 'w-1/2', 'w-1/4', 'w-3/8']
 
 /**
  * Placeholder check rows: chevron, status icon, name, and a trailing icon (panel) or status label (PR page).
@@ -23,7 +25,7 @@ export function CheckRowsLoading({
   const shade = onCard ? cardBar : bar
   return (
     <>
-      {ROW_WIDTHS.map((width, index) => (
+      {SKELETON_ROW_WIDTHS.map((width, index) => (
         <div
           key={width}
           className={cn(
