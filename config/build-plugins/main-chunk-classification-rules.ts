@@ -23,6 +23,12 @@ export const AGENT_SESSION_STARTUP_RPC_ROOT_SUFFIXES = [
   '/src/main/runtime/rpc/methods/structured-sessions/structured-agent-session.ts'
 ] as const
 
+// Profiles with a Git project start the cleanup runner after first paint; it loads on first use otherwise.
+export const PACKED_BACKEND_WORKSPACE_CLEANUP_CHUNK = 'packed-backend-lazy-workspace-cleanup'
+export const WORKSPACE_CLEANUP_RUNNER_ROOT_SUFFIXES = [
+  '/src/main/workspaces/cleanup/workspace-cleanup-runner-startup.ts'
+] as const
+
 export const DESKTOP_BOOT_ROOT_SUFFIXES = [
   '/src/main/startup/main-process-ready-foundation.ts',
   '/src/main/startup/main-process-ready-runtime.ts',
@@ -56,8 +62,9 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   '/src/main/star-nag/service.ts',
   '/src/main/plugins/installation/plugin-git-temp-sweep.ts',
   '/src/main/ipc/skills/skills.ts',
-  '/src/main/workspaces/cleanup/workspace-cleanup-runner-startup.ts',
   '/src/main/workspaces/removal/worktree-trash.ts',
+  // Boot agentSession RPCs and on-demand workspace cleanup share it; in either lazy chunk the other would load both.
+  '/src/main/native-chat/chat-files/chat-file-cleanup.ts',
   '/src/main/claude/theme-sync/claude-code-theme-sync-schedule.ts',
   '/src/main/opencode/status-hooks/opencode-status-plugin-startup-refresh.ts',
   '/src/main/orcad/artifact-slots/orcad-artifact-cache-retention.ts',
@@ -79,7 +86,6 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   '/src/main/runtime/orchestration/terminal-authority/runtime-legacy-worker-terminal-recovery-runner.ts',
   '/src/main/runtime/orchestration/terminal-authority/release/stopped-worker-terminal-release.ts',
   '/src/main/runtime/orchestration/federation/runtime-orchestration-federation.ts',
-  '/src/main/runtime/orchestration/federation/peer-mail/peer-mail-relay.ts',
   // Initial renderer requests, including the empty workspace.
   '/src/main/ipc/browser/desktop-browser-bridge-wiring.ts',
   // Shared with Windows move recovery before there is a browser client host.
